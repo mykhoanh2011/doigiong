@@ -55,7 +55,7 @@ with gr.Blocks(title="AI Voice Ads") as demo:
         outputs=audio_output
     )
 
-if name == "__main__":
+if__name__ == "__main__":
 
     port = int(os.environ.get("PORT", 7860))
 
