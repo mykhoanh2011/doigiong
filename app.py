@@ -8,7 +8,7 @@ async def text_to_speech(text, voice):
     return "output.mp3"
 
 def wrapper(text, voice):
-return asyncio.run(text_to_speech(text, voice))
+    return asyncio.run(text_to_speech(text, voice))
 
 io = gr.Interface(
 fn=wrapper,
