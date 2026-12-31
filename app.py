@@ -55,11 +55,11 @@ with gr.Blocks(title="AI Voice Ads") as demo:
         outputs=audio_output
     )
 
-if__name__ == "__main__":
+ if__name__=="__main__":
 
-    port = int(os.environ.get("PORT", 7860))
+    port=int(os.environ.get("PORT", 7860))
 
-    free_port = port
+    free_port=port
     # Dùng mẹo để Render không báo lỗi cổng kín
     demo.launch(
         server_name="0.0.0.0",
