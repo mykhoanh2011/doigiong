@@ -1,19 +1,50 @@
-import os
 import asyncio
+import os
 import edge_tts
 import gradio as gr
-async def text_to_speech(text, voice):
+
+VOICES = [
+    "vi-VN-NamMinhNeural",
+    "vi-VN-HoaiMyNeural",
+    "vi-VN-QueAnhNeural",
+    "vi-VN-DieuNhiNeural",
+    "vi-VN-LanAnhNeural"
+]
+
+async def text_to_speech(text, voice, rate):
     communicate = edge_tts.Communicate(text, voice)
+    if rate != "+0%":
+        rate_str = rate.replace("x", "")
+        communicate.set_property(f"rate{rate_str}")
     await communicate.save("output.mp3")
     return "output.mp3"
 
-def wrapper(text, voice):
-    return asyncio.run(text_to_speech(text, voice))
+def wrapper(text, voice, rate):
+    return asyncio.run(text_to_speech(text, voice, rate))
 
-io = gr.Interface(
-    fn=wrapper,
-    inputs=[gr.Textbox(label="Nhập văn bản"), gr.Dropdown(choices=["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"], label="Chọn giọng")],
-    outputs=gr.Audio(type="filepath")
-)
+with gr.Blocks(title="AI Voice Ads") as demo:
+    gr.Markdown("## 🎙️ Công cụ tạo giọng đọc quảng cáo")
+    with gr.Row():
+        text_input = gr.Textbox(
+            label="Nhập nội dung quảng cáo",
+            placeholder="Ví dụ: Siêu ưu đãi cuối năm...",
+            lines=4
+        )
+        voice_dropdown = gr.Dropdown(
+            choices=VOICES,
+            label="Chọn chất giọng",
+            value=VOICES[0]
+        )
+        rate_slider = gr.Radio(
+            ["0.75x", "1x", "1.25x"],
+            label="Tốc độ đọc",
+            value="1x"
+        )
 
-io.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
+    submit_btn = gr.Button("Tạo giọng đọc", variant="primary")
+    audio_output = gr.Audio(
+            label="Bản thu âm",
+            type="filepath"
+        )
+
+    submit_btn.—
