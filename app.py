@@ -16,4 +16,4 @@ io = gr.Interface(
     outputs=gr.Audio(type="filepath")
 )
 
-io.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)).
+io.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860))
