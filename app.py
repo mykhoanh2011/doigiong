@@ -3,17 +3,19 @@ import os
 import edge_tts
 import gradio as gr
 
+# Danh sách giọng đọc quảng cáo
 VOICES = [
-    "vi-VN-NamMinhNeural",
-    "vi-VN-HoaiMyNeural",
-    "vi-VN-QueAnhNeural",
-    "vi-VN-DieuNhiNeural",
-    "vi-VN-LanAnhNeural"
+    "vi-VN-NamMinhNeural",  # Giọng nam trầm, ấm, uy tín
+    "vi-VN-HoaiMyNeural",   # Giọng nữ nhẹ nhàng, truyền cảm
+    "vi-VN-QueAnhNeural",   # Giọng nữ năng động, tươi vui
+    "vi-VN-DieuNhiNeural",  # Giọng nữ ngọt ngào
+    "vi-VN-LanAnhNeural",   # Giọng nữ chắc chắn, rõ ràng
 ]
 
 async def text_to_speech(text, voice, rate):
+
     communicate = edge_tts.Communicate(text, voice)
-    if rate != "+0%":
+    if rate != "1x":
         rate_str = rate.replace("x", "")
         communicate.set_property(f"rate{rate_str}")
     await communicate.save("output.mp3")
@@ -46,8 +48,20 @@ with gr.Blocks(title="AI Voice Ads") as demo:
             label="Bản thu âm",
             type="filepath"
         )
-    submit_btn.click(fn=wrapper, inputs=[text_input, voice_dropdown, rate_slider], outputs=audio_output)
-if __name__ == "__main_ ":
+
+    submit_btn.click(
+        fn=wrapper, 
+        inputs=[text_input, voice_dropdown, rate_slider], 
+        outputs=audio_output
+    )
+
+if name == "__main__":
+
     port = int(os.environ.get("PORT", 7860))
-    demo.launch(server_name="0.0.0.0",
-        server_port=port)
+
+    free_port = port
+    # Dùng mẹo để Render không báo lỗi cổng kín
+    demo.launch(
+        server_name="0.0.0.0",
+        server_port=port
+    )
