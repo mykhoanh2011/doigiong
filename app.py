@@ -47,4 +47,4 @@ with gr.Blocks(title="AI Voice Ads") as demo:
             type="filepath"
         )
 
-    submit_btn.—
+    submit_btn.
