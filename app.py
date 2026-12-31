@@ -1,114 +1,251 @@
 import asyncio
 import os
+import subprocess
+import shutil
+
 import edge_tts
 import gradio as gr
+import imageio_ffmpeg
 
-# =========================
-# DANH SÁCH GIỌNG ĐỌC
-# =========================
 
-VOICES = {
-    "🎙️ Nam Minh": "vi-VN-NamMinhNeural",
-    "🎙️ Hoài My": "vi-VN-HoaiMyNeural",
+# =========================================================
+# 2 PHONG CÁCH GIỌNG DỰA TRÊN 2 FILE MẪU
+# =========================================================
+
+VOICE_STYLES = {
+    "🎙️ Giọng 1 - Nhanh / sáng": {
+        "voice": "vi-VN-HoaiMyNeural",
+        "rate": {
+            "0.75x": "-25%",
+            "1x": "0%",
+            "1.25x": "+25%",
+            "1.5x": "+50%",
+            "2x": "+100%"
+        },
+        "pitch": "+3Hz"
+    },
+
+    "🎙️ Giọng 2 - Trầm / chắc": {
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": {
+            "0.75x": "-25%",
+            "1x": "0%",
+            "1.25x": "+25%",
+            "1.5x": "+50%",
+            "2x": "+100%"
+        },
+        "pitch": "-5Hz"
+    }
 }
 
-# =========================
-# TẠO GIỌNG NÓI
-# =========================
 
-async def text_to_speech(text, voice, rate):
+# =========================================================
+# TẠO GIỌNG
+# =========================================================
 
-    # Chuyển tốc độ sang định dạng Edge TTS
-    rate_map = {
-        "0.75x": "-25%",
-        "1x": "0%",
-        "1.25x": "+25%",
-        "1.5x": "+50%",
-        "2x": "+100%",
-    }
+async def create_voice(text, style_name, speed, output_file):
 
-    rate_str = rate_map[rate]
+    style = VOICE_STYLES[style_name]
+
+    voice = style["voice"]
+    rate = style["rate"][speed]
+    pitch = style["pitch"]
 
     communicate = edge_tts.Communicate(
-        text,
-        voice,
-        rate=rate_str
+        text=text,
+        voice=voice,
+        rate=rate,
+        pitch=pitch
     )
-
-    output_file = "output.mp3"
 
     await communicate.save(output_file)
 
-    return output_file
 
+# =========================================================
+# TẠO VIDEO MP4 NỀN ĐEN
+# =========================================================
 
-def wrapper(text, voice_name, rate):
+def create_mp4(audio_file, video_file):
 
-    voice = VOICES[voice_name]
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
-    return asyncio.run(
-        text_to_speech(
-            text,
-            voice,
-            rate
-        )
+    command = [
+        ffmpeg,
+        "-y",
+
+        # Audio
+        "-i", audio_file,
+
+        # Video nền đen
+        "-f", "lavfi",
+        "-i", "color=c=black:s=1080x1920:r=30",
+
+        # Độ dài video = độ dài audio
+        "-shortest",
+
+        # Video
+        "-c:v", "libx264",
+        "-preset", "medium",
+        "-pix_fmt", "yuv420p",
+
+        # Audio
+        "-c:a", "aac",
+        "-b:a", "192k",
+
+        # Tương thích điện thoại
+        "-movflags", "+faststart",
+
+        video_file
+    ]
+
+    result = subprocess.run(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE
     )
 
+    if result.returncode != 0:
+        raise RuntimeError(
+            result.stderr.decode(
+                "utf-8",
+                errors="ignore"
+            )
+        )
 
-# =========================
-# GIAO DIỆN
-# =========================
+
+# =========================================================
+# XỬ LÝ TOÀN BỘ
+# =========================================================
+
+def generate_video(text, style_name, speed):
+
+    if not text or not text.strip():
+        raise gr.Error("Bạn chưa nhập nội dung.")
+
+    audio_file = "voice_temp.mp3"
+    video_file = "output.mp4"
+
+    try:
+
+        # Tạo audio
+        asyncio.run(
+            create_voice(
+                text.strip(),
+                style_name,
+                speed,
+                audio_file
+            )
+        )
+
+        # Tạo MP4 nền đen
+        create_mp4(
+            audio_file,
+            video_file
+        )
+
+        return video_file
+
+    except Exception as e:
+        raise gr.Error(
+            f"Lỗi khi tạo video: {str(e)}"
+        )
+
+    finally:
+
+        # Xóa MP3 tạm
+        if os.path.exists(audio_file):
+            try:
+                os.remove(audio_file)
+            except:
+                pass
+
+
+# =========================================================
+# CSS
+# =========================================================
 
 css = """
-/* Làm ô Radio dễ nhìn hơn */
+
+/* Các ô chọn giọng */
+
 .voice-radio label {
-    border-radius: 10px !important;
-    padding: 10px 14px !important;
-    margin: 4px !important;
+    border: 2px solid #555 !important;
+    border-radius: 12px !important;
+    padding: 14px !important;
+    margin: 5px !important;
+    transition: 0.2s !important;
 }
 
 /* Ô đang được chọn */
-.voice-radio input[type="radio"]:checked + span {
+
+.voice-radio label:has(input:checked) {
+    border: 2px solid #00aaff !important;
+    background: rgba(0, 170, 255, 0.12) !important;
+}
+
+/* Dấu tích */
+
+.voice-radio label:has(input:checked)::after {
+    content: "✓";
+    float: right;
+    font-size: 22px;
+    font-weight: bold;
+}
+
+
+/* Nút tạo */
+
+.generate-btn {
+    font-size: 18px !important;
     font-weight: bold !important;
 }
+
 """
 
+
+# =========================================================
+# GIAO DIỆN
+# =========================================================
+
 with gr.Blocks(
-    title="AI Voice Ads",
+    title="AI Voice Video",
     css=css
 ) as demo:
 
     gr.Markdown(
-        "# 🎙️ AI Voice Ads\n"
-        "Tạo giọng đọc quảng cáo bằng AI"
+        """
+        # 🎙️ AI Voice Video
+
+        Nhập nội dung → chọn giọng → chọn tốc độ → xuất MP4 nền đen.
+        """
     )
 
-    # =========================
-    # NHẬP NỘI DUNG
-    # =========================
+    # -----------------------------------------------------
+    # NỘI DUNG
+    # -----------------------------------------------------
 
     text_input = gr.Textbox(
-        label="📝 Nhập nội dung quảng cáo",
-        placeholder="Ví dụ: Siêu ưu đãi cuối năm...",
-        lines=5
+        label="📝 Nội dung cần đọc",
+        placeholder="Nhập nội dung quảng cáo của bạn...",
+        lines=8
     )
 
-    # =========================
-    # CHỌN GIỌNG
-    # =========================
+    # -----------------------------------------------------
+    # GIỌNG
+    # -----------------------------------------------------
 
-    voice_dropdown = gr.Radio(
-        choices=list(VOICES.keys()),
-        label="🎙️ Chọn giọng đọc",
-        value="🎙️ Nam Minh",
+    voice_choice = gr.Radio(
+        choices=list(VOICE_STYLES.keys()),
+        value="🎙️ Giọng 1 - Nhanh / sáng",
+        label="🎙️ Chọn giọng",
         elem_classes="voice-radio"
     )
 
-    # =========================
-    # CHỌN TỐC ĐỘ
-    # =========================
+    # -----------------------------------------------------
+    # TỐC ĐỘ
+    # -----------------------------------------------------
 
-    rate_slider = gr.Radio(
+    speed_choice = gr.Radio(
         choices=[
             "0.75x",
             "1x",
@@ -116,46 +253,47 @@ with gr.Blocks(
             "1.5x",
             "2x"
         ],
-        label="⚡ Tốc độ đọc",
-        value="1x"
+        value="1x",
+        label="⚡ Tốc độ đọc"
     )
 
-    # =========================
-    # NÚT TẠO
-    # =========================
+    # -----------------------------------------------------
+    # NÚT
+    # -----------------------------------------------------
 
-    submit_btn = gr.Button(
-        "🎧 Tạo giọng đọc",
-        variant="primary"
+    generate_button = gr.Button(
+        "🎬 TẠO VIDEO MP4",
+        variant="primary",
+        elem_classes="generate-btn"
     )
 
-    # =========================
-    # AUDIO
-    # =========================
+    # -----------------------------------------------------
+    # VIDEO
+    # -----------------------------------------------------
 
-    audio_output = gr.Audio(
-        label="🔊 Bản thu âm",
-        type="filepath"
+    video_output = gr.Video(
+        label="🎥 Video kết quả",
+        format="mp4"
     )
 
-    # =========================
-    # XỬ LÝ
-    # =========================
+    # -----------------------------------------------------
+    # CLICK
+    # -----------------------------------------------------
 
-    submit_btn.click(
-        fn=wrapper,
+    generate_button.click(
+        fn=generate_video,
         inputs=[
             text_input,
-            voice_dropdown,
-            rate_slider
+            voice_choice,
+            speed_choice
         ],
-        outputs=audio_output
+        outputs=video_output
     )
 
 
-# =========================
+# =========================================================
 # CHẠY SERVER
-# =========================
+# =========================================================
 
 if __name__ == "__main__":
 
