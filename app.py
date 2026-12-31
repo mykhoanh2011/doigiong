@@ -46,4 +46,4 @@ with gr.Blocks(title="AI Voice Ads") as demo:
             label="Bản thu âm",
             type="filepath"
         )
-
+submit_btn.click(fn=wrapper, inputs=[text_input, voice_dropdown, rate_slider], outputs=audio_output)
