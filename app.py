@@ -3,9 +3,9 @@ import asyncio
 import edge_tts
 import gradio as gr
 async def text_to_speech(text, voice):
-communicate = edge_tts.Communicate(text, voice)
-await communicate.save("output.mp3")
-return "output.mp3"
+    communicate = edge_tts.Communicate(text, voice)
+    await communicate.save("output.mp3")
+    return "output.mp3"
 
 def wrapper(text, voice):
 return asyncio.run(text_to_speech(text, voice))
