@@ -47,3 +47,7 @@ with gr.Blocks(title="AI Voice Ads") as demo:
             type="filepath"
         )
     submit_btn.click(fn=wrapper, inputs=[text_input, voice_dropdown, rate_slider], outputs=audio_output)
+if name == "__main__":
+    port = int(os.environ.get("PORT", 7860))
+    demo.launch(server_name="0.0.0.0",
+        server_port=port)
