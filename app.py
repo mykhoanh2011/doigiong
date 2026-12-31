@@ -1,84 +1,61 @@
 import os
 import asyncio
+import subprocess
 import edge_tts
 import gradio as gr
 
 async def text_to_speech(text, voice, speed):
-    # Chuyển tốc độ 1.0x -> định dạng rate của Edge TTS
-    speed_value = float(speed.replace("x", ""))
-    rate_percent = int((speed_value - 1) * 100)
+    speed = float(speed.replace("x", "").replace(",", "."))
+    rate = f"+{int((speed - 1) * 100)}%"
 
-    if rate_percent == 0:
-        rate = "+0%"
-    else:
-        rate = f"+{rate_percent}%"
+    mp3 = "output.mp3"
+    mp4 = "output.mp4"
 
-    communicate = edge_tts.Communicate(
-        text,
-        voice,
-        rate=rate
-    )
+    await edge_tts.Communicate(
+        text, voice, rate=rate
+    ).save(mp3)
 
-    output_file = "output.mp3"
-    await communicate.save(output_file)
+    subprocess.run([
+        "ffmpeg", "-y",
+        "-f", "lavfi",
+        "-i", "color=c=black:s=1280x720:r=24",
+        "-i", mp3,
+        "-c:v", "libx264",
+        "-tune", "stillimage",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-pix_fmt", "yuv420p",
+        "-shortest",
+        mp4
+    ], check=True)
 
-    return output_file
-
+    return mp4
 
 def wrapper(text, voice, speed):
-    return asyncio.run(
-        text_to_speech(text, voice, speed)
-    )
+    return asyncio.run(text_to_speech(text, voice, speed))
 
-
-speed_choices = [
-    "1x",
-    "1.1x",
-    "1.2x",
-    "1.3x",
-    "1.4x",
-    "1.5x",
-    "1.6x",
-    "1.7x",
-    "1.8x",
-    "1.9x",
-    "2x"
+speeds = [
+    "1x", "1,1x", "1,2x", "1,3x", "1,4x",
+    "1,5x", "1,6x", "1,7x", "1,8x", "1,9x", "2x"
 ]
-
 
 io = gr.Interface(
     fn=wrapper,
-
     inputs=[
-        gr.Textbox(
-            label="Nhập văn bản",
-            lines=5
-        ),
-
+        gr.Textbox(label="Nhập văn bản"),
         gr.Dropdown(
-            choices=[
-                "vi-VN-HoaiMyNeural",
-                "vi-VN-NamMinhNeural"
-            ],
-            value="vi-VN-NamMinhNeural",
+            ["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"],
+            value="vi-VN-HoaiMyNeural",
             label="Chọn giọng"
         ),
-
         gr.Dropdown(
-            choices=speed_choices,
+            speeds,
             value="1x",
-            label="Tốc độ nói"
+            label="Tốc độ đọc"
         )
     ],
-
-    outputs=gr.Audio(
-        type="filepath",
-        label="File âm thanh"
-    ),
-
-    title="Text to Speech"
+    outputs=gr.Video(label="Video MP4")
 )
-
 
 io.launch(
     server_name="0.0.0.0",
