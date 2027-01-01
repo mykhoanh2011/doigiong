@@ -1,123 +1,50 @@
 import os
+import asyncio
 import subprocess
-import requests
+import edge_tts
 import gradio as gr
 
-API_KEY = os.environ.get("FPT_API_KEY")
+async def text_to_speech(text, voice, speed):
+    # Chuyển đổi tốc độ từ "1.2x" sang định dạng "+20%" của edge_tts
+    speed_float = float(speed.replace("x", "").replace(",", "."))
+    rate_percent = int((speed_float - 1.0) * 100)
+    rate_str = f"+{rate_percent}%"
 
-
-def text_to_speech(text, voice, speed):
-    if not API_KEY:
-        raise gr.Error("Chưa có FPT_API_KEY")
-
-    if not text.strip():
-        raise gr.Error("Vui lòng nhập văn bản")
-
-    url = "https://api.fpt.ai/hmi/tts/v5"
-
-    headers = {
-        "api-key": API_KEY,
-        "voice": voice,
-        "speed": str(speed)
-    }
-
-    response = requests.post(
-        url,
-        headers=headers,
-        data=text.encode("utf-8")
-    )
-
-    if response.status_code != 200:
-        raise gr.Error(
-            f"FPT API lỗi: {response.status_code}\n{response.text}"
-        )
-
-    mp3_file = "temp.mp3"
+    mp3_file = "output.mp3"
     mp4_file = "output.mp4"
 
-    with open(mp3_file, "wb") as f:
-        f.write(response.content)
+    # 1. Tạo file âm thanh MP3 với tốc độ đã chọn
+    communicate = edge_tts.Communicate(text, voice, rate=rate_str)
+    await communicate.save(mp3_file)
 
-    # Kiểm tra file MP3
-    if not os.path.exists(mp3_file) or os.path.getsize(mp3_file) == 0:
-        raise gr.Error("Không tạo được file MP3")
-
-    # Dùng ffmpeg ghép audio vào nền đen
+    # 2. Chuyển đổi MP3 sang MP4 (tạo nền đen) bằng ffmpeg
     cmd = [
-        "ffmpeg",
-        "-y",
-        "-f", "lavfi",
-        "-i", "color=c=black:s=1280x720:r=24",
+        "ffmpeg", "-y",
+        "-f", "lavfi", "-i", "color=c=black:s=1280x720:r=24",
         "-i", mp3_file,
-        "-c:v", "libx264",
-        "-tune", "stillimage",
-        "-c:a", "aac",
-        "-b:a", "192k",
+        "-c:v", "libx264", "-tune", "stillimage",
+        "-c:a", "aac", "-b:a", "192k",
         "-pix_fmt", "yuv420p",
         "-shortest",
-        mp4_file,
+        mp4_file
     ]
-
-    result = subprocess.run(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True
-    )
-
-    if result.returncode != 0:
-        raise gr.Error(
-            "FFmpeg lỗi:\n" + result.stderr[-2000:]
-        )
-
-    if not os.path.exists(mp4_file):
-        raise gr.Error("Không tạo được file MP4")
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     return mp4_file
 
+def wrapper(text, voice, speed):
+    return asyncio.run(text_to_speech(text, voice, speed))
 
-speeds = [
-    "0.8",
-    "0.9",
-    "1.0",
-    "1.1",
-    "1.2",
-    "1.3",
-    "1.4",
-    "1.5"
-]
-
+speeds = ["1x", "1,1x", "1,2x", "1,3x", "1,4x", "1,5x", "1,6x", "1,7x", "1,8x", "1,9x", "2x"]
 
 io = gr.Interface(
-    fn=text_to_speech,
+    fn=wrapper,
     inputs=[
-        gr.Textbox(
-            label="Nhập văn bản",
-            lines=4
-        ),
-        gr.Dropdown(
-            choices=[
-                "banmai",
-                "leminh",
-                "lanphuong",
-                "manhcuong"
-            ],
-            value="banmai",
-            label="Chọn giọng"
-        ),
-        gr.Dropdown(
-            choices=speeds,
-            value="1.0",
-            label="Tốc độ đọc"
-        ),
+        gr.Textbox(label="Nhập văn bản", lines=4),
+        gr.Dropdown(choices=["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"], value="vi-VN-HoaiMyNeural", label="Chọn giọng"),
+        gr.Dropdown(choices=speeds, value="1x", label="Tốc độ đọc")
     ],
-    outputs=gr.Video(
-        label="Video MP4 xuất ra"
-    ),
+    outputs=gr.Video(label="Video MP4 xuất ra")
 )
 
-
-io.launch(
-    server_name="0.0.0.0",
-    server_port=int(os.environ.get("PORT", 7860)),
-)
+io.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
